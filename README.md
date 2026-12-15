@@ -4,6 +4,7 @@
 
 Final Year Project, Asia Pacific University (APU) — Sazzad Bin Azhar (TP080218)
 Supervisor: Ts. Dr. Maythem Kamal Abbas Al-Adilee
+Second Marker: Dr. Anitha Anandhan
 
 Students in a class share their lecture notes (typed, pasted, or photographed handwriting). NoteSynth merges
 everyone's notes for a week into one set of class notes. It keeps every point that any student wrote, **does not
