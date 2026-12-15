@@ -1,0 +1,138 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!--
+  NoteSynth: makes the browser's Back / Forward buttons work (21 Oct 2026).
+  The app writes the open screen into the page address (?p=class&c=3...), and Streamlit adds a history entry
+  each time. Streamlit itself doesn't re-open the screen when Back is pressed, so this invisible component
+  listens for the browser's "popstate" event and sends the new address to the app, which opens that screen.
+-->
+</head><body><script>
+(function () {
+  function send(type, data) { window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: type}, data || {}), "*"); }
+  send("streamlit:componentReady", {apiVersion: 1});
+  send("streamlit:setFrameHeight", {height: 0});
+  var P;
+  try { P = window.parent; void P.location.search; } catch (e) { return; }   // not the app's own page: do nothing
+  var n = 0;
+  // the newest copy of this component does the sending (an older frame may be gone)
+  P.__nsNavSend = function () {
+    n += 1;
+    send("streamlit:setComponentValue", {value: {search: P.location.search, n: Date.now() + "-" + n}, dataType: "json"});
+  };
+  if (!P.__nsNavListening) {
+    P.__nsNavListening = true;
+    P.addEventListener("popstate", function () { if (P.__nsNavSend) P.__nsNavSend(); });
+  }
+  // 2 Nov: an open menu (profile picture, the small icon menus) closes when you click somewhere else - but a click
+  // inside an embedded box (the notebook page editor is one) never reaches the app's page, so the menu stayed open.
+  // Such a click moves the focus into that box; when that happens, close the open menu the same way an outside
+  // click does.
+  // (installed again by the newest copy of this component, so the handlers never belong to a removed frame)
+  if (P.__nsMenuOff) P.__nsMenuOff();
+  function closeMenus(d) {
+    d.body.dispatchEvent(new P.PointerEvent("pointerdown", {bubbles: true}));
+    d.body.dispatchEvent(new P.MouseEvent("click", {bubbles: true}));
+  }
+  function onBlur() {
+    P.setTimeout(function () {
+      var d = P.document, a = d.activeElement;
+      if (!a || a.tagName !== "IFRAME" || a.closest('[data-st-overlay-root="true"]')) return;
+      if (!d.querySelector('[data-testid="stPopoverBody"]')) return;
+      closeMenus(d);
+    }, 0);
+  }
+  // choosing Settings, Profile & security or Sign out in the profile menu closes the menu (Dark mode keeps it
+  // open, so you can see the switch change)
+  function onClick(e) {
+    // (4 Nov) also any button inside a container keyed ns-closepop-...: an action that's finished with its pop-up
+    var b = e.target && e.target.closest && e.target.closest('[class*="st-key-ns-me-menu"] button, [class*="st-key-ns-closepop-"] button');
+    if (!b || b.closest('[class*="st-key-darkbtn"]')) return;
+    P.setTimeout(function () { closeMenus(P.document); }, 60);
+  }
+  // 3 Nov: a main button next to a text box (inside a container keyed ns-needtext-...) stays greyed out until
+  // something is typed. Done here, in the browser, because the app only hears about typing when the box loses focus.
+  function needText() {
+    P.document.querySelectorAll('[class*="st-key-ns-needtext-"]').forEach(function (box) {
+      var t = box.querySelector("textarea, input[type=text]");
+      var b = box.querySelector('button[kind="primary"], button[data-testid="stBaseButton-primary"]');
+      if (!t || !b) return;
+      var empty = !t.value.trim();
+      if (b.disabled !== empty) b.disabled = empty;
+      b.classList.toggle("ns-wait-text", empty);
+    });
+  }
+  function onInput(e) { if (e.target && e.target.closest && e.target.closest('[class*="st-key-ns-needtext-"]')) needText(); }
+  P.document.addEventListener("input", onInput, true);
+  var needObs = new P.MutationObserver(function () { needText(); });
+  needObs.observe(P.document.body, {childList: true, subtree: true});
+  needText();
+  // 10 Nov, liquid glass. Four small things the page can't do with styles alone:
+  //  1. the filter that makes glass BEND what is behind it (Chrome and Edge only; other browsers keep plain frosted glass)
+  //  2. a soft light that follows the pointer across a pane of glass
+  //  3. buttons squish like jelly when pressed
+  //  4. clicking your profile picture opens the same photo picker as the "Add photo" button
+  var D = P.document, ua = P.navigator.userAgent;
+  if (/Chrome\//.test(ua) && !D.getElementById("ns-lens")) {
+    var holder = D.createElement("div");
+    holder.innerHTML = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="ns-lens" x="0" y="0" width="100%" height="100%">' +
+      '<feTurbulence type="fractalNoise" baseFrequency="0.006 0.009" numOctaves="2" seed="7" result="n"/>' +
+      '<feDisplacementMap in="SourceGraphic" in2="n" scale="38" xChannelSelector="R" yChannelSelector="G"/></filter></svg>';
+    D.body.appendChild(holder.firstChild);
+    D.documentElement.classList.add("ns-lens");
+  }
+  function paneOf(el) {
+    while (el && el.closest) {
+      var p = el.closest('[data-testid="stSidebar"],[class*="st-key-nslist-"],[data-testid="stVerticalBlock"]');
+      if (!p) return null;
+      if (p.matches('[data-testid="stSidebar"],[class*="st-key-nslist-"]')) return p;
+      var f = p.firstElementChild;
+      if (f && f.querySelector && f.querySelector(".ns-cardmark")) return p;
+      el = p.parentElement;
+    }
+    return null;
+  }
+  var lit = null, waiting = false, last = null;
+  function onMove(e) {
+    last = e;
+    if (waiting) return;
+    waiting = true;
+    P.requestAnimationFrame(function () {
+      waiting = false;
+      var p = paneOf(last.target);
+      if (lit && lit !== p) lit.style.setProperty("--ns-lit", "0");
+      lit = p;
+      if (!p) return;
+      var r = p.getBoundingClientRect();
+      p.style.setProperty("--mx", (last.clientX - r.left) + "px");
+      p.style.setProperty("--my", (last.clientY - r.top) + "px");
+      p.style.setProperty("--ns-lit", "1");
+    });
+  }
+  function onPress(e) {
+    var b = e.target && e.target.closest && e.target.closest(".stApp button");
+    if (!b || b.disabled) return;
+    b.classList.remove("ns-press"); void b.offsetWidth; b.classList.add("ns-press");
+    P.setTimeout(function () { b.classList.remove("ns-press"); }, 480);
+  }
+  function onPhoto(e) {
+    var a = e.target && e.target.closest && e.target.closest(".ns-me-head .ns-av");
+    if (!a) return;
+    var inp = D.querySelector('[class*="st-key-nsphoto-"] input[type=file]');
+    if (inp) inp.click();
+  }
+  D.addEventListener("pointermove", onMove, {passive: true});
+  D.addEventListener("pointerup", onPress, true);
+  D.addEventListener("click", onPhoto);
+  P.addEventListener("blur", onBlur);
+  P.document.addEventListener("click", onClick, true);
+  P.__nsMenuOff = function () {
+    P.removeEventListener("blur", onBlur);
+    P.document.removeEventListener("click", onClick, true);
+    P.document.removeEventListener("input", onInput, true);
+    D.removeEventListener("pointermove", onMove);
+    D.removeEventListener("pointerup", onPress, true);
+    D.removeEventListener("click", onPhoto);
+    needObs.disconnect();
+  };
+})();
+</script></body></html>
