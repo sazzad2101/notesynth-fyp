@@ -28,12 +28,12 @@ The only files that name an outside AI provider are in `notesynth/adapters/` (De
 ## What the platform does
 
 - **Roles:** students, class representatives, lecturers (approved per university), and an administrator.
-- **Classes by week.** Notes are shared by default; a student can mark any sentence "Don't share".
+- **Classes by teaching week or by topic.** Notes are shared by default; a student can mark any sentence "Don't share".
 - **Disagreement view:** conflicting versions are shown side by side with support counts, never merged silently.
 - **Handwriting and figures:** photographed notes are read by an OCR adapter; figures in photos are detected and kept.
 - **Lecturer tools:** aggregate class dashboard only (lecturers never read notes), anonymous student questions, live
   questions and check-ins, a topic briefing.
-- **Study aids:** an "Ask" assistant over the class notes, downloads as Word files.
+- **Study aids:** NoteGenie, an assistant over the class notes, and downloads as PDF, Word or Markdown files.
 - **Accounts and safety:** email confirmation codes, captcha, passkeys, device/session list, manual student
   verification, data export and account deletion, rate limits, a moderation filter for inappropriate questions.
 - **Administration:** an admin portal for lecturer approvals, universities, failed emails and bug reports.
@@ -92,7 +92,7 @@ On a Mac, double-clicking `START-NOTESYNTH.command` does all of this (and create
 ## Tests
 
 ```bash
-python -m pytest -q tests/        # 300+ tests, no AI calls, no cost
+python -m pytest -q tests/        # 431 tests, no AI calls, no cost
 ```
 
 (`RUN-TESTS.command` does the same by double-click.)
